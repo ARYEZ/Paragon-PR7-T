@@ -5,6 +5,7 @@
 
 #include "PluginProcessor.h"
 #include "ui/DockPanels.h"
+#include "ui/UpdatePanel.h"
 #include "ui/Icons.h"
 #include "ui/LevelMeter.h"
 #include "ui/ParagonLookAndFeel.h"
@@ -72,6 +73,7 @@ public:
     DeckPage& getDeckPage() noexcept { return deckPage; }
     ModSourceStrip& getSourceStrip() noexcept { return sources; }
     SettingsPage& getSettingsPage() noexcept { return settingsPage; }
+    UpdatePanel& getUpdatePanel() noexcept { return updates; }
 
     // ControlHost (stage 4f): the knobs' modulation rings, menus and drops.
     std::vector<RouteInfo> routesTo (const juce::String& parameterId) const override;
@@ -146,6 +148,8 @@ private:
     DeckPage deckPage;
     RigBrowser rigBrowser;
     SettingsPage settingsPage;
+    // 0.13.0: CHECK FOR UPDATES' answers, over the whole window (SETTINGS has the key).
+    UpdatePanel updates;
     Page page = Page::synth;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainView)

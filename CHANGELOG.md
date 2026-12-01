@@ -2,6 +2,18 @@
 
 Each version's notes appear on its GitHub Release page.
 
+## 0.13.0
+
+**CHECK FOR UPDATES: PR7-T can update itself.**
+
+- **CHECK FOR UPDATES** on SETTINGS (in ABOUT) asks GitHub whether a newer PR7-T is out. It says UP TO DATE, or "0.14.0 IS READY" with what's new in every version since yours, and three choices: **UPDATE**, **DOWNLOAD ONLY** or **LATER**.
+- **UPDATE** downloads the new version (with a progress bar and CANCEL) and installs it **when you close your DAW**. A plug-in can't replace itself while the DAW has it loaded (Windows locks the file), so a small helper waits for the DAW to close, then copies the new `Paragon PR7-T.vst3` over the old one. On Windows that helper is a small black window: leave it open until you've closed your DAW. Nothing restarts on its own; open your DAW again afterwards. Your presets are kept.
+- **DOWNLOAD ONLY** downloads and unpacks it (into Documents\Paragon\Paragon PR7-T\Updates) for you to copy by hand.
+- **If PR7-T can't write to your VST3 folder** (`C:\Program Files\Common Files\VST3` needs administrator rights), it says so and opens the downloaded folder, so you can copy `Paragon PR7-T.vst3` across yourself (Windows asks for permission).
+- **A quiet check** when PR7-T's window opens, at most once a day: a newer version only lights the key (UPDATE READY), nothing pops up. **CHECK ONCE A DAY** beside the key turns it off.
+- **After an update,** the next time PR7-T opens it says "UPDATED TO 0.14.0" once. If the copy didn't happen, it says so and points to `update log.txt`, which says why.
+- Only GitHub is asked, with no account and nothing about you or your computer sent. The code is the studio's (PR7-S 0.299.1), shared across the PR7 family.
+
 ## 0.12.2
 
 - **DEMO MIDI now plays the demo exactly.** The file from the DECK page's DEMO MIDI button, dropped on the track with that NU SCHOOL preset loaded, plays the preset's demo clip sample for sample (a test checks all twelve).

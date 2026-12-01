@@ -39,6 +39,9 @@ namespace Finish
     bool rackShown();
     void setRackShown (bool);
 
+    // 0.13.0: the settings file's options, for CHECK FOR UPDATES' own settings (UpdatePanel) in the same file.
+    juce::PropertiesFile::Options settingsOptions();
+
     // Colours that follow the finish.
     juce::Colour ink();          // lettering printed on the unit: near black on white, pearl white on black
     juce::Colour inkDim();

@@ -187,10 +187,26 @@ MainView::MainView (ParagonX1AudioProcessor& processorToShow)
     refreshRig();
     startTimerHz (5);
     setWantsKeyboardFocus (true);
+
+    // CHECK FOR UPDATES (0.13.0): the window over everything, its key on SETTINGS. Once the window is up: "UPDATED TO"
+    // if the version went up, then the daily check (UpdatePanel::active off in tests: neither).
+    addChildComponent (updates);
+    updates.onKeyChanged = [this] { settingsPage.showUpdateKey(); };
+    settingsPage.attachUpdates (updates);
+    if (UpdatePanel::active)
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainView> (this)]
+        {
+            if (safe != nullptr)
+            {
+                safe->updates.showJustInstalled();
+                safe->updates.checkIfDue();
+            }
+        });
 }
 
 MainView::~MainView()
 {
+    updates.onKeyChanged = nullptr;
     audioProcessor.rigBroadcaster.removeChangeListener (this);
     Finish::changes().removeChangeListener (this);
 }
@@ -542,4 +558,5 @@ void MainView::resized()
     deckPage.setBounds (pageArea);
     rigBrowser.setBounds (pageArea);
     settingsPage.setBounds (pageArea);
+    updates.setBounds (getLocalBounds());
 }

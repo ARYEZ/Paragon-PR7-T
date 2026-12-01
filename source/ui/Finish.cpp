@@ -4,19 +4,19 @@
 
 namespace Finish
 {
+    juce::PropertiesFile::Options settingsOptions()
+    {
+        juce::PropertiesFile::Options options;
+        options.applicationName = "Paragon PR7-T";   // its own file, so PR7-T and its siblings each remember their own finish
+        options.folderName = "Paragon";
+        options.filenameSuffix = "settings";
+        options.osxLibrarySubFolder = "Application Support";
+        return options;
+    }
+
     namespace
     {
         constexpr auto settingKey = "chassisFinish";
-
-        juce::PropertiesFile::Options settingsOptions()
-        {
-            juce::PropertiesFile::Options options;
-            options.applicationName = "Paragon PR7-T";   // its own file, so PR7-T and its siblings each remember their own finish
-            options.folderName = "Paragon";
-            options.filenameSuffix = "settings";
-            options.osxLibrarySubFolder = "Application Support";
-            return options;
-        }
 
         struct State
         {
