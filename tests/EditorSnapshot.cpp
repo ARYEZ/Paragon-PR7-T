@@ -12,6 +12,7 @@
 #include "ui/Finish.h"
 #include "ui/ParagonLookAndFeel.h"
 #include "ui/RigBrowser.h"
+#include "ui/UpdatePanel.h"
 #include "dsp/synth/Mimic.h"
 
 // Hidden test (the "[.]" tag): renders the editor to a PNG for reviewing the
@@ -37,6 +38,7 @@
 //   PARAGON_SNAPSHOT_PAGE=fx         THE RACK (PARAGON_SNAPSHOT_RACK=1: at work on a chord, the sends too; PARAGON_SNAPSHOT_FX=eq|dominion|comp|limiter|sends|delay|reverb|modfx|mod|mod2|lofi|inserts|insdrive|insglitch|insmod|inslofi: that view, the inserts' on bus PARAGON_SNAPSHOT_BUS=1-4)
 //   PARAGON_SNAPSHOT_LIBRARIES=<folder>  the sample libraries (the Salamander's folder in it) for the piano presets
 //   PARAGON_SNAPSHOT_SFZ=<file>      oscillator 1 playing that SFZ instrument (the rack shown, its key map)
+//   PARAGON_SNAPSHOT_UPDATES=lit|ready|installs|notwritable|installed   CHECK FOR UPDATES (0.13.0): that state, with made-up releases
 //   PARAGON_SNAPSHOT_NOTES=1         a chord held on the keyboard (so the PLAY panel counts notes, and keys light)
 TEST_CASE ("Render the editor to a PNG", "[.][snapshot]")
 {
@@ -598,6 +600,58 @@ TEST_CASE ("Render the editor to a PNG", "[.][snapshot]")
     const auto width = juce::jmax (960, juce::SystemStats::getEnvironmentVariable ("PARAGON_SNAPSHOT_WIDTH", "1600").getIntValue());
     editor->setSize (width, width * 9 / 16);
     editor->resized();
+
+    if (const auto updates = env ("PARAGON_SNAPSHOT_UPDATES"); updates.isNotEmpty())
+    {
+        // Made-up releases (0.14.0 and 0.15.0 after this 0.13.0), the answer handed in: no network.
+        using namespace paragon::updates;
+        auto& panel = view->getUpdatePanel();
+        panel.source.currentVersion = "0.13.0";
+        panel.openFolder = [] (const juce::File&) {};
+        Answer answer;
+        answer.reached = true;
+        answer.newer = true;
+        answer.newest = "0.15.0";
+        Release r15, r14;
+        r15.version = "0.15.0";
+        r15.notes = "- **THE THIRD DECK.** A made-up feature, to show how the notes look.\n- Scratches tuned again.\n\n## Installing\nnot shown";
+        r14.version = "0.14.0";
+        r14.notes = "- **Fixed:** something made up, for this picture.";
+        answer.since = { r15, r14 };
+        answer.asset = Asset { "ParagonPR7-T-v0.15.0-Windows-VST3.zip", "https://example.com", 9591430 };
+        if (updates == "lit")
+        {
+            view->showPage (MainView::Page::settings);
+            panel.showAnswer (answer, true);
+        }
+        else if (updates == "ready")
+            panel.showAnswer (answer, false);
+        if (updates == "installs" || updates == "notwritable")
+        {
+            const auto root = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("ParagonSnapshotUpdates");
+            root.deleteRecursively();
+            panel.source.downloadFolder = root.getChildFile ("Documents/Paragon/Paragon PR7-T/Updates");
+            const auto module = root.getChildFile ("Common Files/VST3/Paragon PR7-T.vst3/Contents/x86_64-win/Paragon PR7-T.vst3");
+            module.getParentDirectory().createDirectory();
+            const auto unpacked = panel.source.downloadFolder.getChildFile ("0.15.0");
+            unpacked.getChildFile ("Paragon PR7-T.vst3/Contents").createDirectory();
+            panel.startHelper = [] (const HelperPlan&, const juce::File&, juce::String&) { return true; };
+            if (updates == "notwritable")
+                panel.canWriteTo = [] (const juce::File&) { return false; };
+            panel.showAnswer (answer, true);
+            panel.installFrom (unpacked, "0.15.0", module);
+        }
+        if (updates == "installed")
+        {
+            const juce::TemporaryFile temp (".settings");
+            const auto file = temp.getFile();
+            panel.openSettings = [file] { return std::make_unique<juce::PropertiesFile> (file, juce::PropertiesFile::Options()); };
+            panel.openSettings()->setValue ("updateLastVersion", "0.12.2");
+            panel.source.currentVersion = "0.13.0";
+            panel.showJustInstalled();
+            panel.openSettings = nullptr;
+        }
+    }
 
     const auto image = editor->createComponentSnapshot (editor->getLocalBounds());
     juce::File file (juce::File::getCurrentWorkingDirectory().getChildFile (path));

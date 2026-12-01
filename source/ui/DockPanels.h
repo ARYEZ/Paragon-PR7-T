@@ -9,6 +9,8 @@
 
 // The panels' shared style, and the SETTINGS page.
 
+class UpdatePanel;
+
 // Dark rounded panel with a small grey title, shared by the panels.
 namespace DockStyle
 {
@@ -65,7 +67,16 @@ private:
 public:
     ParamControl& getExprVolumeSwitch() noexcept { return exprVolume; }   // for tests
     juce::TextButton& getFinishButton (Finish::Type type) noexcept { return type == Finish::Type::aurora ? aurora : obsidian; }   // for tests
+
+    // 0.13.0: CHECK FOR UPDATES and CHECK ONCE A DAY in ABOUT; the answers show in MainView's UpdatePanel.
+    void attachUpdates (UpdatePanel&);
+    void showUpdateKey();
+    juce::TextButton& getCheckUpdatesKey() noexcept { return checkUpdates; }
+    juce::ToggleButton& getCheckDailyToggle() noexcept { return checkDaily; }
 private:
+    UpdatePanel* updates = nullptr;
+    juce::TextButton checkUpdates { "CHECK FOR UPDATES" };
+    juce::ToggleButton checkDaily { "CHECK ONCE A DAY" };
 
     void changeListenerCallback (juce::ChangeBroadcaster*) override { showFinish(); }
 };

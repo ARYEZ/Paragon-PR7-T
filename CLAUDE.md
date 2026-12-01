@@ -28,6 +28,8 @@ What the DJs of nu-metal bands did with theirs, and so what PR7-T is built to do
 8. **Real scratches** (0.8.0, done): the library tuned to measurements of DJs; below.
 9. **The second deck** (0.9.0, done): below.
 10. **Distorted records** (0.11.0, done): THE NU RECORD and SAMPLE; below.
+
+(0.12.x, another chat: THE LIVE RECORD, FEEL and DIRT, NU SCHOOL, DEMO MIDI; see CHANGELOG.md. 0.13.0: CHECK FOR UPDATES, below.)
 11. **THE LIVE RECORD** (0.12.0, done): a deck scratching what the synth just played; below.
 12. **FEEL and DIRT** (0.12.0, done): PR7-K's SCRATCH hand and mixer on the deck; below.
 13. **NU SCHOOL** (0.12.0, done): twelve scratch-style presets; below.
@@ -256,6 +258,36 @@ What the DJs of nu-metal bands did with theirs, and so what PR7-T is built to do
 - **DEMO MIDI made exact (0.12.2,** the owner: "I wanted the MIDI to reproduce the Flare Cutter demo scratching perfectly... it basically just plays two long notes"**):** two causes. (1) The file only scratches on a PR7-T with that preset loaded (its deck on): on the plugin as it opens the keys play the synth, long notes (tested: 0 fader cuts against 10 or more). The tooltip and a marker (text meta event 6) in the file say so. (2) The 0.12.0 clips were rendered with no song, so the moves ran at 120 BPM under notes at 95: no file could match them. Now `forPreset (name, rate)` writes a held move as one note a move (`deck::scratchBeats / RATE` beats each, letting go at 95% so the move finishes), snapped to the file's 960-tick grid; the clips (`playEvents` in ScratchStyleTests) are played as a DAW plays a track (a playhead at 95 BPM, the transport running), and a test plays the button's file the same way and requires every sample of all twelve to match exactly. The processor passes deck A's RATE. The clips' moves are slower than 0.12.0's (95 not 120 BPM).
 - Tests: `tests/ScratchStyleTests.cpp` (`[nuschool]`: each routine sounds, no NaN, under 0 dBFS; `[.scratchrender]`
   writes a clip of each, `PARAGON_RENDER` the folder).
+
+## CHECK FOR UPDATES (0.13.0)
+
+- **The owner's ask:** a CHECK FOR UPDATES button in every PR7 plug-in, like the studio's (PR7-S 0.296.0-0.299.1).
+- **`source/engine/Updates.h/.cpp`** are PR7-S's, **copied unchanged** from PR7-S commit e2c3800 (0.299.1: the helper run
+  through cmd.exe, never the .cmd's file association, which the owner's PC lacks). Don't edit them here: fix them in PR7-S
+  and copy them again, so the family keeps one version. Linux needs libcurl: already on (`NEEDS_CURL TRUE`, from PR7-K's
+  library download; libcurl4-openssl-dev in CI).
+- **`ui/UpdatePanel.*`** is PR7-T's side: `pluginUpdateSource()` (ARYEZ/Paragon-PR7-T, `JucePlugin_VersionString`, zips
+  ending `-Windows-VST3.zip` / `-Linux-VST3.zip` as the release workflow names them, no Mac, Documents/Paragon/Paragon
+  PR7-T/Updates, notes cut at `## Installing`); the window over the whole editor (MainView's last child), the states
+  checking / upToDate / failed / ready (notes, UPDATE, DOWNLOAD ONLY, LATER) / downloading (bar, CANCEL) / downloaded /
+  installsOnClose / notWritable / installed / notInstalled. SETTINGS' ABOUT has the key (`showUpdateKey`: CHECK FOR
+  UPDATES, CHECKING..., UPDATE READY lit, INSTALLS ON CLOSE) and CHECK ONCE A DAY.
+- **Installing a plug-in:** `bundleOfModule` walks up from `currentExecutableFile` (the module: on Windows it ends in
+  .vst3 itself) to the first `.vst3` folder; `findFolderNamed` finds the new bundle in the unpacked zip. The helper copies
+  the new bundle's contents over the loaded one once the process (`currentProcessId()`: the DAW's) has ended; it waits up
+  to **24 h** (PR7-S's 60 s is for a program that has just quit) and restarts nothing. Not writable (Program Files without
+  admin, `canWriteTo`) or not in a bundle: said, and the unpacked folder opened.
+- **Settings** (Finish::settingsOptions, the plug-in's one settings file): `updateCheckAuto`, `updateLastCheck`,
+  `updateJustInstalled` + `updatePid` (UPDATED TO when another process opens the new version; the same pid still waiting;
+  another pid on the old version: "DIDN'T INSTALL", see update log.txt), `updateLastVersion` (a version that went up by
+  hand shows UPDATED TO too).
+- **Tests** (`tests/UpdateTests.cpp`, `[updates]`): PR7-S's tests of the library with PR7-T's zips, the bundle from a
+  module path, the window's answers and keys, the daily check, after a load, the install plan (and its Linux script really
+  copying), not writable, SETTINGS' key. `UpdatePanel::active` is off in TestMain: no editor in a test reads the settings
+  file for updates or asks GitHub. `[.updates-live]` really asks GitHub. Snapshots: `PARAGON_SNAPSHOT_UPDATES=lit|ready|
+  installs|notwritable|installed`.
+- **Not checked here:** the swap inside a real DAW on Windows (the DAW closing, robocopy over the unlocked bundle). The
+  first time it's used, ask the owner whether "UPDATED TO" appeared, else for `update log.txt`.
 
 ## The project
 

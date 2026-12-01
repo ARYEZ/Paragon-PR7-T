@@ -3,6 +3,7 @@
 #include "Parameters.h"
 #include "ui/Finish.h"
 #include "ui/ParagonLookAndFeel.h"
+#include "ui/UpdatePanel.h"
 
 namespace DockStyle
 {
@@ -98,6 +99,34 @@ SettingsPage::SettingsPage (ParagonX1AudioProcessor& p)
     addAndMakeVisible (linkView);
     rebuildLinks();
     startTimerHz (4);
+
+    // CHECK FOR UPDATES (0.13.0): does nothing until MainView attaches its UpdatePanel.
+    styleButton (checkUpdates, false);
+    checkUpdates.setTooltip ("Ask GitHub whether a newer Paragon PR7-T is out, and see what's new in it");
+    checkDaily.setTooltip ("When PR7-T's window opens, at most once a day, ask GitHub quietly: a newer version only lights CHECK FOR UPDATES");
+    checkDaily.setColour (juce::ToggleButton::textColourId, ParagonColours::text);
+    checkDaily.setColour (juce::ToggleButton::tickColourId, ParagonColours::accent);
+    checkDaily.setColour (juce::ToggleButton::tickDisabledColourId, ParagonColours::textDim);
+    addAndMakeVisible (checkUpdates);
+    addAndMakeVisible (checkDaily);
+}
+
+void SettingsPage::attachUpdates (UpdatePanel& panel)
+{
+    updates = &panel;
+    checkUpdates.onClick = [this] { if (updates != nullptr) updates->check (false); };
+    checkDaily.setToggleState (panel.getAutoCheck(), juce::dontSendNotification);
+    checkDaily.onClick = [this] { if (updates != nullptr) updates->setAutoCheck (checkDaily.getToggleState()); };
+    showUpdateKey();
+}
+
+void SettingsPage::showUpdateKey()
+{
+    if (updates == nullptr)
+        return;
+    checkUpdates.setButtonText (updates->getKeyText());
+    styleButton (checkUpdates, updates->isKeyLit());   // a newer version found: lit like the primary keys
+    checkUpdates.setEnabled (! updates->isChecking());
 }
 
 void SettingsPage::LinkRow::resized()
@@ -252,4 +281,7 @@ void SettingsPage::resized()
     const auto buttonWidth = juce::jmin (150, (finishButtons.getWidth() - 12) / 2);
     obsidian.setBounds (finishButtons.removeFromLeft (buttonWidth));
     aurora.setBounds (finishButtons.withTrimmedLeft (12).removeFromLeft (buttonWidth));
+    auto updateRow = aboutArea.reduced (24, 18).removeFromBottom (30);
+    checkUpdates.setBounds (updateRow.removeFromLeft (190));
+    checkDaily.setBounds (updateRow.withTrimmedLeft (16).removeFromLeft (190));
 }
