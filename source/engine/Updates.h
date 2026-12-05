@@ -52,6 +52,10 @@ namespace paragon::updates
 
         juce::String assetEndingFor (Platform) const;
         juce::String releasesUrl() const;       // the API's list, newest first
+        // GitHub's web pages, for when its API says no (see checkReleasesOnWeb):
+        juce::String latestPageUrl() const;                         // redirects to the latest release's page
+        juce::String filesListUrl (const juce::String& tag) const;  // the release's files, as that page loads them
+        juce::String changelogUrl (const juce::String& tag) const;  // CHANGELOG.md as it was at that release
     };
 
     // Versions: "0.296.0", "v1.2", "1.2.3-beta" compared number by number (missing ones are 0).
@@ -100,7 +104,24 @@ namespace paragon::updates
     // Blocking: asks GitHub (no token, no user details, only the User-Agent GitHub requires).
     // `cancelled` is looked at between reads.
     juce::String fetchReleasesJson (const UpdateSource&, juce::String& error, const std::atomic<bool>* cancelled = nullptr);
+    // The API first; when it says no or can't be reached, GitHub's web pages (checkReleasesOnWeb). Its error is
+    // the one given when both fail.
     Answer checkReleases (const UpdateSource&, const std::atomic<bool>* cancelled = nullptr);
+
+    // GitHub's API answers 60 requests an hour per internet address without signing in, and every family app on
+    // the computer (and PR7-U, which asks for all of them at once) counts against the same 60. Its web pages
+    // don't: the latest release's page names its tag, that release's files list names the zips, and the tag's
+    // CHANGELOG.md holds every version's notes ("## x.y.z" sections). Sizes aren't on the pages (0: the
+    // download's own length is checked instead). Plain functions, so the tests need no network:
+    juce::String tagFromReleasePage (const juce::String& html);         // its og:url ".../releases/tag/<tag>"; none: ""
+    std::vector<Asset> assetsFromFilesList (const juce::String& html);  // every ".../releases/download/..." link
+    // The releases the CHANGELOG names up to `tag`'s version, newest first, each with its section as notes; the
+    // tag's own release (there even if the CHANGELOG lacks it) gets the files and the page.
+    std::vector<Release> releasesFromChangelog (const juce::String& markdown, const juce::String& tag,
+                                                const std::vector<Asset>& assets, const juce::String& repository);
+    juce::String fetchText (const juce::String& url, const UpdateSource&, juce::String& error,
+                            const std::atomic<bool>* cancelled = nullptr);
+    Answer checkReleasesOnWeb (const UpdateSource&, const std::atomic<bool>* cancelled = nullptr);
 
     // Blocking: the asset into `folder` ("<name>.part" while it comes, renamed when whole). A short,
     // failed or cancelled download is deleted and `error` says why. `progress` gets 0..1 (or -1 when

@@ -36,6 +36,21 @@ namespace paragon::updates
         return "https://api.github.com/repos/" + repository + "/releases?per_page=30";
     }
 
+    juce::String UpdateSource::latestPageUrl() const
+    {
+        return "https://github.com/" + repository + "/releases/latest";
+    }
+
+    juce::String UpdateSource::filesListUrl (const juce::String& tag) const
+    {
+        return "https://github.com/" + repository + "/releases/expanded_assets/" + juce::URL::addEscapeChars (tag, false);
+    }
+
+    juce::String UpdateSource::changelogUrl (const juce::String& tag) const
+    {
+        return "https://raw.githubusercontent.com/" + repository + "/" + juce::URL::addEscapeChars (tag, false) + "/CHANGELOG.md";
+    }
+
     //==============================================================================
     std::vector<int> versionNumbers (const juce::String& text)
     {
@@ -238,9 +253,11 @@ namespace paragon::updates
         }
     }
 
-    juce::String fetchReleasesJson (const UpdateSource& source, juce::String& error, const std::atomic<bool>* cancelled)
+    juce::String fetchText (const juce::String& url, const UpdateSource& source, juce::String& error,
+                            const std::atomic<bool>* cancelled)
     {
-        auto stream = openStream (juce::URL (source.releasesUrl()), source, error, "application/vnd.github+json");
+        auto stream = openStream (juce::URL (url), source, error,
+                                  url.startsWith ("https://api.github.com/") ? "application/vnd.github+json" : "text/html, text/plain, */*");
         if (stream == nullptr)
             return {};
         juce::MemoryOutputStream text;
@@ -265,20 +282,148 @@ namespace paragon::updates
         return text.toUTF8();
     }
 
+    juce::String fetchReleasesJson (const UpdateSource& source, juce::String& error, const std::atomic<bool>* cancelled)
+    {
+        return fetchText (source.releasesUrl(), source, error, cancelled);
+    }
+
+    //==============================================================================
+    juce::String tagFromReleasePage (const juce::String& html)
+    {
+        // <meta property="og:url" content="/ARYEZ/Paragon-PR7-A/releases/tag/v0.5.0" />: a repository with no
+        // release shows its releases list instead (".../releases"), and drafts and test builds are never "latest".
+        const auto at = html.indexOf ("property=\"og:url\"");
+        if (at < 0)
+            return {};
+        const auto content = html.indexOf (at, "content=\"");
+        if (content < 0)
+            return {};
+        const auto url = html.substring (content + 9).upToFirstOccurrenceOf ("\"", false, false);
+        const auto marker = url.indexOf ("/releases/tag/");
+        if (marker < 0)
+            return {};
+        return juce::URL::removeEscapeChars (url.substring (marker + 14).upToFirstOccurrenceOf ("?", false, false)
+                                                                       .upToFirstOccurrenceOf ("#", false, false)
+                                                                       .upToFirstOccurrenceOf ("/", false, false));
+    }
+
+    std::vector<Asset> assetsFromFilesList (const juce::String& html)
+    {
+        std::vector<Asset> assets;
+        int from = 0;
+        while ((from = html.indexOf (from, "href=\"")) >= 0)
+        {
+            from += 6;
+            const auto link = html.substring (from).upToFirstOccurrenceOf ("\"", false, false);
+            if (! link.contains ("/releases/download/"))
+                continue;
+            const auto url = link.startsWith ("http") ? link : "https://github.com" + link;
+            const auto name = juce::URL::removeEscapeChars (link.fromLastOccurrenceOf ("/", false, false));
+            if (std::none_of (assets.begin(), assets.end(), [&] (const Asset& a) { return a.url == url; }))
+                assets.push_back ({ name, url, 0 });
+        }
+        return assets;
+    }
+
+    std::vector<Release> releasesFromChangelog (const juce::String& markdown, const juce::String& tag,
+                                                const std::vector<Asset>& assets, const juce::String& repository)
+    {
+        const auto newest = versionOfTag (tag);
+        std::vector<Release> releases;
+        juce::StringArray lines;
+        lines.addLines (markdown.replace ("\r\n", "\n"));
+        Release* current = nullptr;
+        juce::StringArray body;
+        auto finish = [&]
+        {
+            if (current != nullptr)
+                current->notes = body.joinIntoString ("\n").trim();
+            body.clear();
+        };
+        for (const auto& line : lines)
+        {
+            if (line.startsWith ("## "))
+            {
+                finish();
+                current = nullptr;
+                const auto version = versionOfTag (line.substring (3).trim());
+                const auto known = std::any_of (releases.begin(), releases.end(),
+                                                [&] (const Release& r) { return compareVersions (r.version, version) == 0; });
+                if (! versionNumbers (version).empty() && ! known && compareVersions (version, newest) <= 0)
+                {
+                    Release r;
+                    r.version = version;
+                    r.tag = "v" + version;
+                    releases.push_back (r);
+                    current = &releases.back();
+                }
+                continue;
+            }
+            if (current != nullptr)
+                body.add (line);
+        }
+        finish();
+        auto own = std::find_if (releases.begin(), releases.end(),
+                                 [&] (const Release& r) { return compareVersions (r.version, newest) == 0; });
+        if (own == releases.end())
+        {
+            Release r;
+            r.version = newest;
+            releases.push_back (r);
+            own = releases.end() - 1;
+        }
+        own->tag = tag;
+        own->assets = assets;
+        own->page = "https://github.com/" + repository + "/releases/tag/" + tag;
+        std::stable_sort (releases.begin(), releases.end(),
+                          [] (const Release& a, const Release& b) { return compareVersions (a.version, b.version) > 0; });
+        return releases;
+    }
+
+    Answer checkReleasesOnWeb (const UpdateSource& source, const std::atomic<bool>* cancelled)
+    {
+        Answer answer;
+        const auto page = fetchText (source.latestPageUrl(), source, answer.error, cancelled);
+        if (answer.error.isNotEmpty())
+            return answer;
+        const auto tag = tagFromReleasePage (page);
+        if (tag.isEmpty())
+            return answerFrom (source, {});                 // no release yet
+        const auto files = fetchText (source.filesListUrl (tag), source, answer.error, cancelled);
+        if (answer.error.isNotEmpty())
+            return answer;
+        juce::String notesError;                            // the notes are a nicety: the update is offered without
+        const auto changelog = fetchText (source.changelogUrl (tag), source, notesError, cancelled);
+        if (cancelled != nullptr && cancelled->load())
+        {
+            answer.error = "Cancelled";
+            return answer;
+        }
+        return answerFrom (source, releasesFromChangelog (changelog, tag, assetsFromFilesList (files), source.repository));
+    }
+
     Answer checkReleases (const UpdateSource& source, const std::atomic<bool>* cancelled)
     {
         Answer answer;
         const auto json = fetchReleasesJson (source, answer.error, cancelled);
-        if (answer.error.isNotEmpty())
-            return answer;
-        juce::String error;
-        const auto releases = parseReleases (json, error);
-        if (error.isNotEmpty())
+        juce::String error = answer.error;
+        if (error.isEmpty())
+        {
+            const auto releases = parseReleases (json, error);
+            if (error.isEmpty())
+                return answerFrom (source, releases);
+        }
+        if (error == "Cancelled")
         {
             answer.error = error;
             return answer;
         }
-        return answerFrom (source, releases);
+        // The API said no (most often: asked too often this hour) or its answer couldn't be read: the web pages.
+        auto web = checkReleasesOnWeb (source, cancelled);
+        if (web.reached)
+            return web;
+        answer.error = error;
+        return answer;
     }
 
     juce::File downloadAsset (const Asset& asset, const juce::File& folder, const UpdateSource& source, juce::String& error,

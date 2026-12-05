@@ -490,3 +490,67 @@ TEST_CASE ("0.13.0: GitHub really asked (needs the internet)", "[.updates-live]"
     std::printf ("Newest: %s, %d newer releases, this computer's zip: %s (%lld bytes)\n",
                  answer.newest.toRawUTF8(), (int) answer.since.size(), answer.asset->name.toRawUTF8(), (long long) answer.asset->size);
 }
+
+//==============================================================================
+// GitHub's web pages when its API says no (Updates.cpp, the family's copy): the API answers 60 requests an hour
+// per internet address, shared by every family app on the computer and PR7-U, which asks for all of them at once.
+TEST_CASE ("Updates: the web pages stand in when GitHub's API says no", "[updates]")
+{
+    using namespace paragon::updates;
+    const juce::String repo = "ARYEZ/Paragon-Example";
+
+    // The latest release's page names its tag; a repository without one shows its releases list instead.
+    REQUIRE (tagFromReleasePage ("<head><meta property=\"og:url\" content=\"/ARYEZ/Paragon-Example/releases/tag/v1.4.0\" />")
+             == "v1.4.0");
+    REQUIRE (tagFromReleasePage ("<meta property=\"og:url\" content=\"/ARYEZ/Paragon-Example/releases\" />").isEmpty());
+    REQUIRE (tagFromReleasePage ("<html>nothing</html>").isEmpty());
+
+    // The files list: every download link once (sizes aren't on the page).
+    const auto files = assetsFromFilesList (
+        "<a href=\"/ARYEZ/Paragon-Example/releases/download/v1.4.0/Example-v1.4.0-Windows-VST3.zip\" rel=\"nofollow\">"
+        "<a href=\"/ARYEZ/Paragon-Example/releases/download/v1.4.0/Example-v1.4.0-Windows-VST3.zip\">"
+        "<a href=\"/ARYEZ/Paragon-Example/archive/refs/tags/v1.4.0.zip\">"
+        "<a href=\"/ARYEZ/Paragon-Example/releases/download/v1.4.0/Example-v1.4.0-Linux-VST3.zip\">");
+    REQUIRE (files.size() == 2);
+    CHECK (files[0].name == "Example-v1.4.0-Windows-VST3.zip");
+    CHECK (files[0].url == "https://github.com/ARYEZ/Paragon-Example/releases/download/v1.4.0/Example-v1.4.0-Windows-VST3.zip");
+    CHECK (files[0].size == 0);
+
+    // The tag's CHANGELOG.md: each version's notes; nothing newer than the tag; the files on the tag's release.
+    const juce::String changelog = "# Changelog\n\n## 1.5.0\n\n- Not out yet\n\n## 1.4.0\n\n- **New** sound\n- A fix\n\n"
+                                   "## 1.3.2\n\n- Older\n\n## 1.2.0\n\n- Oldest\n";
+    const auto releases = releasesFromChangelog (changelog, "v1.4.0", files, repo);
+    REQUIRE (releases.size() == 3);
+    CHECK (releases[0].version == "1.4.0");
+    CHECK (releases[0].notes == "- **New** sound\n- A fix");
+    CHECK (releases[0].page == "https://github.com/ARYEZ/Paragon-Example/releases/tag/v1.4.0");
+    CHECK (releases[0].assets.size() == 2);
+    CHECK (releases[1].version == "1.3.2");
+    CHECK (releases[1].assets.empty());
+
+    // The answer from them is the API's: every newer version's notes, the zip for this computer.
+    UpdateSource source;
+    source.repository = repo;
+    source.product = "Paragon Example";
+    source.currentVersion = "1.3.0";
+    source.windowsAsset = "-Windows-VST3.zip";
+    source.linuxAsset = "-Linux-VST3.zip";
+    const auto answer = answerFrom (source, releases, Platform::windows);
+    CHECK (answer.reached);
+    CHECK (answer.newer);
+    CHECK (answer.newest == "1.4.0");
+    CHECK (answer.since.size() == 2);
+    REQUIRE (answer.asset.has_value());
+    CHECK (answer.asset->name == "Example-v1.4.0-Windows-VST3.zip");
+    CHECK (answer.notesText().contains ("1.3.2"));
+
+    // A CHANGELOG without the tag's section (or none at all): the release is still offered, without notes.
+    const auto bare = releasesFromChangelog ({}, "v2.0.0", files, repo);
+    REQUIRE (bare.size() == 1);
+    CHECK (bare[0].version == "2.0.0");
+    CHECK (bare[0].assets.size() == 2);
+
+    CHECK (source.latestPageUrl() == "https://github.com/ARYEZ/Paragon-Example/releases/latest");
+    CHECK (source.filesListUrl ("v1.4.0") == "https://github.com/ARYEZ/Paragon-Example/releases/expanded_assets/v1.4.0");
+    CHECK (source.changelogUrl ("v1.4.0") == "https://raw.githubusercontent.com/ARYEZ/Paragon-Example/v1.4.0/CHANGELOG.md");
+}
