@@ -484,12 +484,8 @@ void MainView::paint (juce::Graphics& g)
     g.strokePath (triangle, juce::PathStrokeType (1.5f));
 
     const auto nameArea = mockF (84, 10, 330, 55);
-    const auto nameFont = juce::FontOptions (21.0f);
-    g.setFont (nameFont);
-    g.setColour (ParagonColours::text);
-    g.drawText ("PARAGON", nameArea, juce::Justification::centredLeft, false);
-    const auto nameWidth = (float) juce::GlyphArrangement::getStringWidthInt (nameFont, "PARAGON ");
-    Logo::drawMark (g, nameArea.withTrimmedLeft (nameWidth).withSizeKeepingCentre (nameArea.getWidth() - nameWidth, 17.0f),
+    // The mark alone, where PARAGON began (the owner took the word off every family header).
+    Logo::drawMark (g, nameArea.withSizeKeepingCentre (nameArea.getWidth(), 17.0f),
                    juce::Justification::centredLeft, { ParagonColours::glow, ParagonColours::glow, {}, {}, 1.0f, true });
 
     // Framed groups: the tabs and the preset selector.
